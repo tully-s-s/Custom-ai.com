@@ -1,0 +1,139 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Ultimate Super Chat AI</title>
+<style>
+body { font-family: Arial, sans-serif; margin:0; background:#f0f0f0; }
+#container { width:480px; height:600px; background:#fff; border:2px solid #333; border-radius:10px; position:fixed; bottom:10px; right:10px; display:flex; flex-direction:column; box-shadow:2px 2px 15px rgba(0,0,0,0.3); }
+#header { display:flex; justify-content:space-between; align-items:center; padding:4px 8px; border-bottom:1px solid #ccc; }
+#chat { flex:1; padding:8px; overflow-y:auto; background:#fafafa; }
+#input { border:none; border-top:1px solid #ccc; padding:5px; font-size:14px; outline:none; }
+button.close { background:#f44336; color:#fff; border:none; border-radius:4px; cursor:pointer; padding:2px 6px; }
+button.skill { margin:2px; padding:3px; flex:1; font-size:12px; }
+#skills { display:flex; flex-wrap:wrap; padding:4px; border-top:1px solid #ccc; }
+</style>
+</head>
+<body>
+<div id="container">
+  <div id="header">
+    <span>Ultimate Super Chat AI</span>
+    <button class="close" onclick="document.getElementById('container').remove()">X</button>
+  </div>
+  <div id="chat"></div>
+  <input type="text" id="input" placeholder="Ask me anything...">
+  <div id="skills"></div>
+</div>
+
+<script>
+let knowledge = JSON.parse(localStorage.getItem('superAI_knowledge')||'{}');
+let skills = JSON.parse(localStorage.getItem('superAI_skills')||'{}');
+let gameStats = JSON.parse(localStorage.getItem('superAI_gameStats')||'{}');
+const chat = document.getElementById('chat');
+const input = document.getElementById('input');
+const skillsDiv = document.getElementById('skills');
+
+function addMessage(sender,text){
+  const div=document.createElement('div');
+  div.textContent=sender+": "+text;
+  div.style.margin="4px 0";
+  chat.appendChild(div);
+  chat.scrollTop=chat.scrollHeight;
+}
+
+async function fetchWiki(query){
+  try{
+    const res=await fetch("https://en.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(query));
+    const data=await res.json();
+    if(data.extract){ knowledge[query]=data.extract; localStorage.setItem('superAI_knowledge',JSON.stringify(knowledge)); return data.extract;}
+  }catch(e){return null;}
+  return null;
+}
+
+async function fetchCrypto(query){
+  try{
+    const coin=query.toLowerCase().includes("ethereum")?"ethereum":"bitcoin";
+    const res=await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids="+coin);
+    const data=await res.json();
+    if(data[0]){let ans=data[0].current_price+" USD; volatile investment."; knowledge[query]=ans; localStorage.setItem('superAI_knowledge',JSON.stringify(knowledge)); return ans;}
+  }catch(e){return null;}
+  return null;
+}
+
+async function autoLearnQuery(query){
+  if(knowledge[query]){addMessage("Bot",knowledge[query]); return;}
+  let ans = await fetchCrypto(query);
+  if(ans){addMessage("Bot",ans); return;}
+  ans = await fetchWiki(query);
+  if(ans){addMessage("Bot",ans); return;}
+  addMessage("Bot","I couldn't find public data for: "+query);
+}
+
+function refreshSkills(){
+  skillsDiv.innerHTML="";
+  Object.keys(skills).forEach(n=>{
+    const btn=document.createElement('button');
+    btn.textContent=n; btn.className="skill"; btn.onclick=()=>runSkill(n);
+    skillsDiv.appendChild(btn);
+  });
+}
+
+function teachCommand(txt){
+  let parts=txt.slice(6).split(" is ");
+  if(parts.length===2){knowledge[parts[0].trim()]=parts[1].trim(); localStorage.setItem('superAI_knowledge',JSON.stringify(knowledge)); addMessage("Bot","Learned: "+parts[0]+" is "+parts[1]);}
+  else addMessage("Bot","Use format: teach X is Y");
+}
+
+function processInput(txt){
+  txt=txt.trim();
+  if(txt.toLowerCase().startsWith("teach ")){teachCommand(txt);}
+  else if(txt.toLowerCase().startsWith("do skill:")){runSkill(txt.slice(9).trim());}
+  else if(txt.toLowerCase().startsWith("please learn")){learnSkill(txt.slice(12).trim());}
+  else{autoLearnQuery(txt);}
+}
+
+input.addEventListener("keydown",e=>{
+  if(e.key==="Enter" && input.value.trim()!=""){
+    let txt=input.value.trim();
+    addMessage("You",txt);
+    input.value="";
+    processInput(txt);
+  }
+});
+
+function learnSkill(skill){addMessage("Bot","Learning skill '"+skill+"'...");skills[skill]=skills[skill]||[]; localStorage.setItem('superAI_skills',JSON.stringify(skills)); refreshSkills(); addMessage("Bot","Skill '"+skill+"' ready!");}
+
+function runSkill(skill){
+  if(skill.toLowerCase().includes("tic-tac-toe")){playTicTacToe();}
+  else if(skill.toLowerCase().includes("rps")){playRPS();}
+  else if(skill.toLowerCase().includes("math")){playMathQuiz();}
+  else if(skills[skill]){skills[skill].forEach((s,i)=>addMessage("Bot","Step "+(i+1)+": "+s));}
+  else addMessage("Bot","Skill not found.");
+}
+
+function playTicTacToe(){
+  addMessage("Bot","Playing Tic-Tac-Toe...");
+  let b=["","","","","","","","",""];
+  function moves(){return b.map((v,i)=>v===""?i:-1).filter(v=>v!==-1);}
+  let ai="X",pl="O",t=0,aiW=0,plW=0;
+  while(t<9){let mv=moves()[Math.floor(Math.random()*moves().length)];if(mv===undefined)break;b[mv]=t%2===0?ai:pl;t++;[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]].forEach(w=>{if(b[w[0]]&&b[w[0]]===b[w[1]]&&b[w[1]]===b[w[2]])b[w[0]]===ai?aiW++:plW++})}
+  gameStats["tic-tac-toe"]=gameStats["tic-tac-toe"]||{ai:0,player:0};
+  gameStats["tic-tac-toe"].ai+=aiW; gameStats["tic-tac-toe"].player+=plW;
+  localStorage.setItem('superAI_gameStats',JSON.stringify(gameStats));
+  addMessage("Bot","Tic-Tac-Toe result: AI Wins "+aiW+", Player Wins "+plW);
+}
+
+function playRPS(){let o=["Rock","Paper","Scissors"],ai=Math.floor(Math.random()*3),pl=Math.floor(Math.random()*3),r="";ai===pl?r="Draw":(ai+1)%3===pl?r="Player Wins":r="AI Wins";gameStats.rps=gameStats.rps||{ai:0,player:0,draw:0};"AI Wins"===r?gameStats.rps.ai++:"Player Wins"===r?gameStats.rps.player++:gameStats.rps.draw++;localStorage.setItem('superAI_gameStats',JSON.stringify(gameStats));addMessage("Bot","RPS: AI="+o[ai]+" Player="+o[pl]+" → "+r);}
+
+function playMathQuiz(){let a=Math.floor(Math.random()*20),b=Math.floor(Math.random()*20),ans=a+b;addMessage("Bot","Math Quiz: "+a+" + "+b+" = ? → Answer: "+ans);}
+
+addMessage("Bot","Ultimate Super Chat AI ready! Ask anything naturally. Use 'teach X is Y', 'do skill: Y' or play games like Tic-Tac-Toe, RPS, Math.");
+
+// Auto-update every hour
+setInterval(()=>{["countries","pokemon","crypto","trivia"].forEach(skill=>learnSkill(skill));addMessage("Bot","Auto-update: Skills refreshed.");},1000*60*60);
+
+refreshSkills();
+</script>
+</body>
+</html>
